@@ -1,51 +1,44 @@
 from layout import *
-import numpy as np
-import sys
-
-case=Path(sys.argv[1])
-files=sorted((case/'build/steps').glob('*.npz'))
-assert len(files)>5
-labels=[]
-for i,path in enumerate(files):
-    data=np.load(path)
-    v=data['verts']-np.array([.08,2.52,.01])
-    f=data['faces']
-    a,b,c=v[f].transpose(1,0,2)
-    cross=np.cross(b-a,c-a)
-    if np.sum(a*cross)<0:cross=-cross
-    n=np.zeros_like(v)
-    for j in range(3):np.add.at(n,f[:,j],cross)
-    n/=np.maximum(1e-10,np.linalg.norm(n,axis=1,keepdims=True))
-    with (out/f'step-{i}.bin').open('wb') as stream:
-        np.array(len(v),'<u4').tofile(stream)
-        np.column_stack((v,n)).astype('<f4').tofile(stream)
-        f.astype('<u4').tofile(stream)
-    labels.append(str(data['label']))
-# Orthographic poster from the same final mesh as the browser view.
-canvas=Image.new('RGB',(1500,1160),'#364348')
-draw=ImageDraw.Draw(canvas)
-xy=np.column_stack([750+v[:,0]*810,525-810*(v[:,2]+.14*v[:,1])])
-light=np.clip(n@[-.42,-.55,.72],0,1)
-colors=np.array([122,69,52])+light[:,None]*[132,126,110]
-for tri in f[np.argsort(-v[f,1].mean(1))]:
-    draw.polygon([tuple(p) for p in xy[tri]],fill=tuple(colors[tri].mean(0).astype(int)))
-pic=poster('creature',canvas)
-shutil.copy(case/'out/sculpt.stl',out/'sculpt.stl')
-count=len(labels)-1
-detail('creature','The clay creature','Offline demo',
-       'Drag to rotate the sculpt or step through its recorded build. This example uses synthetic views of a known shape. No uploads or paid calls are involved.',
-       pic,f'''<div class="stage" style="background:#364348"><img id="poster" src="{pic}" alt="Final four-legged sculpt"><canvas hidden id="mesh" width="1200" height="940" style="touch-action:pan-y" aria-label="Sculpt preview"></canvas></div>
-       <div class="actions"><label>Build step <input type="range" id="step" min="0" max="{count}" value="{count}"></label>
-       <label>Rotation <input type="range" id="angle" min="0" max="360" value="0"></label><button id="turn">Rotate</button></div>
-       <p id="stepname" role="status"></p><h2>Reproduce this build</h2><p>Clone the repository, install its Python requirements and run the command from the repository root. Blender is optional for the geometry and required for the film.</p>
-       <code>python3 skills/image-to-sculpt/scripts/i2s.py demo ../creature --quick --subject creature</code>
-       <script type="application/json" id="labels">{json.dumps(labels).replace('<',chr(92)+'u003c')}</script>''',
-       link('Download STL','sculpt.stl',True,'download')+link('Install guide ↗',gh+'#install'),'<script defer src="mesh.js"></script>')
-detail('photo','Start with a photo','Agent workflow',
-       'Choose a clear silhouette, preserve the camera view and review the inferred surfaces before exporting.',
-       pic,'''<h2>Prepare the reference</h2><p>Use a cut-out PNG or a well-lit photo. Identify the subject if the background is busy. Supply extra views when available. Hidden surfaces from a single image are estimates.</p>
-       <h2>Install the skill</h2>'''+install()+'''<p>Install the Python dependencies in the setup guide. Hosted map and view generation can incur charges. Set a budget and review what will be uploaded first.</p>
-       <h2>Request a sculpt</h2><p>Ask your agent to fit the outline, surface normals and depth, check the held-out view, and export the finished mesh. Inspect the recorded steps before delivery.</p>''',
-       copy('Copy prompt','Use image-to-sculpt on my reference. Ask before any paid call or upload. Register views, fit the geometry, report the held-out check and export the sculpt as STL. Identify inferred surfaces.')+link('Setup ↗',gh+'#install'))
-home('Build a 3D sculpt from a reference image. Inspect each recorded step and export a mesh for Blender or 3D printing.','Get started','creature',
-     link('Rotate the sculpt ↗','creature.html',True)+link('Use a photo','photo.html'),install(),compact=True)
+from PIL import ImageFilter
+source=Image.open('gallery/inputs.jpg')
+def plate(key,x):
+    image=source.crop((x,14,x+380,525))
+    background=ImageOps.fit(image,(1000,800)).filter(ImageFilter.GaussianBlur(110))
+    # Extend the neutral studio backdrop without cropping the reference.
+    foreground=image.resize((540,726))
+    mask=Image.new('L',foreground.size)
+    ImageDraw.Draw(mask).rectangle((26,26,514,700),fill=255)
+    background.paste(foreground,(230,14),mask.filter(ImageFilter.GaussianBlur(14)))
+    return poster(key,background)
+bust=plate('bust',816)
+dog=plate('figurine',416)
+character=plate('character',15)
+root=blob+'skills/image-to-sculpt/references/'
+cli='python3 skills/image-to-sculpt/scripts/i2s.py '
+def cmd(s):
+    return '<div class="command"><code>'+E(s)+'</code>'+copy('Copy',s)+'</div>'
+def guide(key,title,stage,desc,pic,body,prompt,ref):
+    detail(key,title,stage,desc,pic,body,link('Full instructions ↗',root+ref+'.md',True)+copy('Copy agent prompt',prompt))
+guide('setup','Install and check the tools','01 · Setup','Install the agent skill and check the Python, Blender and video tools on your machine.',character,
+ '<h2>Install the skill</h2>'+install()+'<p><a href="'+gh+'#install">Installation options for individual agents ↗</a></p><h2>Check a local checkout</h2><p>Use Python 3.10 or newer in a virtual environment. Run these commands from the repository root.</p>'+cmd('python3 -m pip install -r requirements.txt')+cmd(cli+'doctor')+
+ '<p>Replay and film export require Blender 5.2+ and ffmpeg. Hosted masks, depth, normals and generated views use a fal key in your environment. Review uploads and set an estimated case budget before using hosted services.</p>',
+ 'Check the image-to-sculpt prerequisites with doctor. Report missing tools without printing credentials, uploading images or starting paid calls.','conventions')
+guide('reference','Prepare a reference image','02 · Input','Choose a clear silhouette. The bronze bust, glazed figurine and character shown here are input references.',bust,
+ '<h2>Keep the whole subject in frame</h2><p>A PNG with transparency supplies the mask. For a busy photo, name the object to isolate. Include other angles if available, especially when the back or underside matters.</p><figure><img src="inputs.jpg" alt="Character render, glazed dog figurine photo and bronze bust render"><figcaption>Input references from the project gallery.</figcaption></figure>'+
+ '<h2>Create a local case</h2><p>Replace the file and subject below. The initial budget is zero. Set an approved budget before using paid services.</p>'+cmd(cli+'new ../bust --input bust.png --subject "bronze bust" --budget 0')+
+ '<p>The case preserves the original file, records its checksum and pads the working frame around the subject.</p>',
+ 'Use image-to-sculpt on my reference. Identify the subject and visible surfaces. Create a local case with a zero budget. Ask before uploads or paid calls.','inputs')
+shutil.copy('gallery/inputs.jpg',out)
+guide('views','Register the views','03 · Cameras','Anchor the front view to the image and screen other angles before carving the volume.',dog,
+ '<h2>Establish the camera</h2><p>The front mask, depth and normals anchor the visible surface. Glossy reflections can distort the estimated normals. Inspect the maps around highlights and thin features.</p><h2>Supply real views</h2><p>Once front maps are prepared, import additional angles from a folder. Review the view instructions for naming and hosted processing costs.</p>'+cmd(cli+'views ../bust --import ../views')+
+ '<p>Register each camera and inspect rejected views. Keep one camera fixed outside the fitting process. Hidden surfaces from a single image remain estimates.</p>',
+ 'Register my supplied views, flag inconsistent silhouettes and reserve a held-out view. Ask before any upload or paid map generation.','views')
+guide('fit','Fit and inspect the surface','04 · Geometry','Carve the hull, fit the main forms and inspect thin gaps before polishing.',character,
+ '<h2>Work in recorded passes</h2><p>Start with the visual hull. Fit the broad forms, surface and detail in order. Check the silhouette, outline distance, depth and normal angle on each view. Inspect the held-out view independently.</p>'+cmd(cli+'check ../bust')+
+ '<p>Use a focused region for a difficult feature. Review cuts and smoothing around negative space. <a href="'+root+'checking.md">Read the map checks ↗</a></p>',
+ 'Fit forms, surface and detail in recorded passes. Inspect each map sheet and the held-out view. Identify uncertainty and any failed acceptance checks.','fitting')
+guide('delivery','Export the sculpt','05 · Delivery','Save the finished mesh and replay the recorded build in Blender.',bust,
+ '<h2>Finish the geometry</h2>'+cmd(cli+'finish ../bust')+'<p>The finish stage writes the final surface, OBJ and STL. Inspect the scale and thin features before printing.</p><h2>Replay and export</h2>'+cmd(cli+'blender ../bust')+cmd(cli+'film ../bust')+cmd(cli+'report ../bust')+'<p>Blender creates the scene and GLB. The film tools assemble a timelapse and turntable. Keep the report with the exported mesh.</p>',
+ 'Export the approved sculpt, Blender scene and replay. Document scale, inferred surfaces and any outstanding geometry issues.','blender-and-delivery')
+home('Fit a 3D surface to a reference image, inspect the geometry and replay the build in Blender. The bronze bust shown here is an input render.','Reconstruction guide','reference',
+     link('Set up the skill','setup.html',True)+link('Read the guide ↓','#browse'),install(),compact=True)

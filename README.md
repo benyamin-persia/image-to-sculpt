@@ -1,6 +1,6 @@
 # Image 2 Sculpt
 
-[Rotate a sculpt and explore its build steps](https://gokayfem.github.io/image-to-sculpt/)
+[Open the reconstruction guide](https://gokayfem.github.io/image-to-sculpt/)
 
 **Turn one image of anything into a 3D sculpt that is measured against that image.** A skill for coding agents
 (Claude Code, Codex, Cursor, Copilot, Gemini) that fits a watertight sculpt to the image's own normals, outline

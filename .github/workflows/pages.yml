@@ -20,11 +20,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow
-      - run: python -m pip install scipy scikit-image matplotlib
-      - run: python skills/image-to-sculpt/scripts/i2s.py demo "$RUNNER_TEMP/demo" --quick --subject creature
-        env:
-          OPENBLAS_NUM_THREADS: "1"
-      - run: python pages/build.py "$RUNNER_TEMP/demo"
+      - run: python pages/build.py
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
